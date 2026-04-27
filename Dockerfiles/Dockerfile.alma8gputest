@@ -1,0 +1,39 @@
+# =================================================
+# GPU wheel test container (AlmaLinux 8 + venv)
+# =================================================
+FROM almalinux:8
+
+WORKDIR /workspace
+
+RUN yum -y update && \
+    yum -y install \
+        gcc \
+        gcc-c++ \
+        make \
+        wget \
+        openssl-devel \
+        bzip2-devel \
+        libffi-devel \
+        zlib-devel \
+        git \
+    && yum clean all
+
+# Python 3.12 build
+WORKDIR /opt
+
+RUN wget https://www.python.org/ftp/python/3.12.2/Python-3.12.2.tgz && \
+    tar xzf Python-3.12.2.tgz
+
+WORKDIR /opt/Python-3.12.2
+
+RUN ./configure --enable-optimizations --prefix=/usr/local && \
+    make -j$(nproc) && \
+    make altinstall
+
+# python / pip alias
+RUN ln -s /usr/local/bin/python3.12 /usr/bin/python && \
+    ln -s /usr/local/bin/pip3.12 /usr/bin/pip
+
+WORKDIR /workspace
+
+CMD ["bash"]

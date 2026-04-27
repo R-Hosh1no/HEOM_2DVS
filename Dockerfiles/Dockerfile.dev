@@ -1,0 +1,167 @@
+# ─────────────────────────────────────────────
+# Use AlmaLinux 8 as base
+# ─────────────────────────────────────────────
+FROM almalinux:8
+
+# ─────────────────────────────────────────────
+# Enable EPEL & SCL repos, install build tools
+# ─────────────────────────────────────────────
+RUN yum -y update && \
+    yum -y install epel-release && \
+    yum -y groupinstall "Development Tools" && \
+    yum -y install \
+        make cmake autoconf automake libtool \
+        openssl-devel libffi-devel zlib-devel xz-devel tk-devel \
+        wget bzip2 && \
+    yum clean all
+
+RUN dnf -y install gcc-toolset-13
+
+ENV GCC_ROOT=/opt/rh/gcc-toolset-13/root
+ENV PATH=${GCC_ROOT}/usr/bin:${PATH}
+ENV LD_LIBRARY_PATH=${GCC_ROOT}/usr/lib64:${LD_LIBRARY_PATH}
+
+RUN ln -sf ${GCC_ROOT}/usr/bin/gcc /usr/bin/gcc && \
+    ln -sf ${GCC_ROOT}/usr/bin/g++ /usr/bin/g++
+
+# ─────────────────────────────────────────────
+# Install CUDA 12.6 Toolkit
+# ─────────────────────────────────────────────
+# (Adjust URL to the exact RPM package if needed)
+RUN rpm --import https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/7fa2af80.pub && \
+    curl -o /etc/yum.repos.d/cuda-rhel8.repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo && \
+    yum -y -v install cuda-toolkit-12-6 && \
+    yum clean all && \
+    rm -rf /var/cache/yum
+
+
+# ─────────────────────────────────────────────
+# Build & install Python 3.12 from source
+# ─────────────────────────────────────────────
+  
+WORKDIR /opt
+RUN wget https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tgz && \
+    tar xzf Python-3.12.0.tgz && \
+    cd Python-3.12.0 && \
+    ./configure --enable-optimizations && \
+    make -j$(nproc) && \
+    make altinstall && \
+    cd /opt && rm -rf Python-3.12.0*  
+
+# ─────────────────────────────────────────────
+# Point 'python' and 'pip' to 3.12
+# ─────────────────────────────────────────────
+RUN ln -sf /usr/local/bin/python3.12 /usr/bin/python && \
+    ln -sf /usr/local/bin/python3.12 /usr/bin/python3 && \
+    ln -sf /usr/local/bin/pip3.12 /usr/bin/pip && \
+    ln -sf /usr/local/bin/pip3.12 /usr/bin/pip3
+
+# ─────────────────────────────────────────────
+# Upgrade pip + install Jupyter & Python libs
+# ─────────────────────────────────────────────
+RUN pip install --upgrade pip setuptools wheel && \
+    pip install \
+        numpy \
+        scipy \
+        jupyter \
+        matplotlib \
+        h5py 
+
+#RUN dnf -y update && \
+#    dnf -y install epel-release && \
+#    dnf config-manager --set-enabled powertools && \
+#    curl -LO https://download1.rpmfusion.org/free/el/rpmfusion-free-release-8.noarch.rpm && \
+#    rpm -ivh rpmfusion-free-release-8.noarch.rpm && \
+#    curl -LO https://download1.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-8.noarch.rpm && \
+#    rpm -ivh rpmfusion-nonfree-release-8.noarch.rpm && \
+#    dnf -y install ffmpeg ffmpeg-devel && \
+#    dnf clean all && \
+#    rm -f rpmfusion-*.rpm
+
+# ─────────────────────────────────────────────
+# Ensure GCC 14 is on PATH by default
+# ─────────────────────────────────────────────
+ARG LD_LIBRARY_PATH="/usr/lib64"
+ENV PATH="/opt/rh/gcc-toolset-14/root/usr/bin:${PATH}"
+ENV LD_LIBRARY_PATH="/opt/rh/gcc-toolset-14/root/usr/lib64:${LD_LIBRARY_PATH}"
+
+RUN ln -sf /opt/rh/gcc-toolset-14/root/usr/bin/gcc /usr/bin/gcc && \
+    ln -sf /opt/rh/gcc-toolset-14/root/usr/bin/g++ /usr/bin/g++
+
+# ───────────────
+# Install tools for extracting .zip and .tar.*
+# ───────────────
+RUN yum -y update && \
+    yum -y install unzip bzip2 xz tar && \
+    yum clean all
+
+# ───────────────
+# Create working dir and copy archive
+# ───────────────
+ENV PATH="/usr/local/cuda/bin:${PATH}"
+ENV LD_LIBRARY_PATH="/usr/local/cuda/lib64:${LD_LIBRARY_PATH}"
+
+COPY thirdparty/ /opt/thirdparty/
+
+
+RUN for f in /opt/thirdparty/*; do \
+    case "$f" in \
+      *.zip) unzip "$f" -d /opt/ ;; \
+      *.tar.gz) tar -xzf "$f" -C /opt/ ;; \
+    esac; \
+done
+
+SHELL ["/bin/bash", "-c"]
+
+# hdf5 のビルド
+SHELL ["/bin/bash", "-c"]
+
+WORKDIR /opt/hdf5-1.14.6
+
+RUN dnf install -y dos2unix && \
+    find . -type f -exec dos2unix {} + && \
+    ./configure --prefix=/usr/local \
+        --enable-cxx \
+        --enable-shared \
+        --with-pthread \
+        --disable-dependency-tracking && \
+    make -j$(nproc) && \
+    make install
+
+RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/hdf5.conf && ldconfig
+
+# ─────────────────────────────────────────────
+# Eigen
+# ─────────────────────────────────────────────
+RUN dnf -y install git && \
+    git clone --branch 3.4.0 https://gitlab.com/libeigen/eigen.git /opt/eigen && \
+    mkdir -p /opt/eigen/build && \
+    cd /opt/eigen/build && \
+    cmake -DCMAKE_INSTALL_PREFIX=/usr/local .. && \
+    make install && \
+    rm -rf /opt/eigen
+
+
+ENV OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+
+ENV PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:${PKG_CONFIG_PATH}"
+
+RUN git clone https://github.com/pybind/pybind11.git /opt/pybind11 && \
+    cmake -S /opt/pybind11 -B /opt/pybind11/build -DCMAKE_INSTALL_PREFIX=/usr/local && \
+    cmake --build /opt/pybind11/build --target install
+
+
+RUN dnf -y install gcc-toolset-13 libgomp libomp-devel
+
+ENV PATH="/opt/rh/gcc-toolset-13/root/usr/bin:${PATH}"
+ENV LD_LIBRARY_PATH="/opt/rh/gcc-toolset-13/root/usr/lib64:${LD_LIBRARY_PATH}"
+
+# ─────────────────────────────────────────────
+# Default workdir and entrypoint
+# ─────────────────────────────────────────────
+
+WORKDIR /workspace
+
+ENV PYTHONPATH="/workspace/src:${PYTHONPATH}"
+
+CMD ["bash"]

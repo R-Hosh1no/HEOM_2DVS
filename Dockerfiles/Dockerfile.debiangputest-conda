@@ -1,0 +1,29 @@
+# =================================================
+# GPU wheel test container (Debian + Conda)
+# =================================================
+FROM debian:12
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=""
+
+WORKDIR /workspace
+
+RUN apt-get update && \
+    apt-get install -y \
+        wget \
+        bzip2 \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh \
+    -O miniconda.sh && \
+    bash miniconda.sh -b -p /opt/conda && \
+    rm miniconda.sh
+
+RUN /opt/conda/bin/conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main && \
+    /opt/conda/bin/conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r
+
+ENV PATH="/opt/conda/bin:$PATH"
+
+CMD ["bash"]

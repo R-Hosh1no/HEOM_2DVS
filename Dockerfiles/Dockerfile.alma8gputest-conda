@@ -1,0 +1,27 @@
+# =================================================
+# GPU wheel test container (AlmaLinux 8 + Conda)
+# =================================================
+FROM almalinux:8
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=""
+
+WORKDIR /workspace
+
+RUN yum -y install \
+    wget \
+    bzip2 \
+    && yum clean all
+
+# install miniconda
+RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh \
+    -O miniconda.sh && \
+    bash miniconda.sh -b -p /opt/conda && \
+    rm miniconda.sh
+
+RUN /opt/conda/bin/conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main && \
+    /opt/conda/bin/conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r
+
+ENV PATH="/opt/conda/bin:$PATH"
+
+CMD ["bash"]

@@ -1,0 +1,123 @@
+# ─────────────────────────────────────────────
+# Base: AlmaLinux 8 (CPU build image)
+# ─────────────────────────────────────────────
+FROM almalinux:8
+
+# ─────────────────────────────────────────────
+# Enable repos & build tools
+# ─────────────────────────────────────────────
+RUN yum -y update && \
+    yum -y install epel-release && \
+    yum -y groupinstall "Development Tools" && \
+    yum -y install \
+        make cmake autoconf automake libtool \
+        openssl-devel libffi-devel zlib-devel xz-devel tk-devel \
+        wget bzip2 unzip tar \
+        git dos2unix \
+    && yum clean all
+
+# ─────────────────────────────────────────────
+# GCC toolset 13
+# ─────────────────────────────────────────────
+RUN dnf -y install gcc-toolset-13 libgomp libomp-devel && yum clean all
+
+ENV GCC_ROOT=/opt/rh/gcc-toolset-13/root
+ENV PATH=${GCC_ROOT}/usr/bin:${PATH}
+ENV LD_LIBRARY_PATH=${GCC_ROOT}/usr/lib64:${LD_LIBRARY_PATH}
+
+RUN ln -sf ${GCC_ROOT}/usr/bin/gcc /usr/bin/gcc && \
+    ln -sf ${GCC_ROOT}/usr/bin/g++ /usr/bin/g++
+
+# ─────────────────────────────────────────────
+# Python 3.12
+# ─────────────────────────────────────────────
+WORKDIR /opt
+RUN wget https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tgz && \
+    tar xzf Python-3.12.0.tgz && \
+    cd Python-3.12.0 && \
+    ./configure --enable-optimizations && \
+    make -j$(nproc) && \
+    make altinstall && \
+    rm -rf /opt/Python-3.12.0*
+
+RUN ln -sf /usr/local/bin/python3.12 /usr/bin/python && \
+    ln -sf /usr/local/bin/pip3.12 /usr/bin/pip
+
+RUN pip install -U pip setuptools wheel \
+    scikit-build-core pybind11 auditwheel patchelf
+
+# ─────────────────────────────────────────────
+# thirdparty
+# ─────────────────────────────────────────────
+COPY thirdparty/ /opt/thirdparty/
+RUN for f in /opt/thirdparty/*; do \
+      case "$f" in \
+        *.zip) unzip "$f" -d /opt ;; \
+        *.tar.gz) tar -xzf "$f" -C /opt ;; \
+      esac; \
+    done
+
+# ─────────────────────────────────────────────
+# HDF5
+# ─────────────────────────────────────────────
+WORKDIR /opt/hdf5-1.14.6
+RUN find . -type f -exec dos2unix {} + && \
+    ./configure --prefix=/usr/local --enable-cxx --enable-shared && \
+    make -j$(nproc) && make install
+
+RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/hdf5.conf && ldconfig
+
+# ─────────────────────────────────────────────
+# Eigen
+# ─────────────────────────────────────────────
+WORKDIR /opt
+RUN git clone --branch 3.4.0 https://gitlab.com/libeigen/eigen.git && \
+    cmake -S eigen -B eigen/build -DCMAKE_INSTALL_PREFIX=/usr/local && \
+    cmake --build eigen/build --target install && \
+    rm -rf eigen
+
+# ─────────────────────────────────────────────
+# pybind11
+# ─────────────────────────────────────────────
+RUN git clone https://github.com/pybind/pybind11.git /opt/pybind11 && \
+    cmake -S /opt/pybind11 -B /opt/pybind11/build \
+      -DCMAKE_INSTALL_PREFIX=/usr/local && \
+    cmake --build /opt/pybind11/build --target install && \
+    rm -rf /opt/pybind11
+
+# ─────────────────────────────────────────────
+# Runtime env
+# ─────────────────────────────────────────────
+ENV OPENBLAS_NUM_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig"
+
+
+# =================================================
+# === CPU wheel build
+# =================================================
+
+# patchelf 
+RUN python -m pip install --no-cache-dir "patchelf>=0.14" && \
+    which patchelf && \
+    patchelf --version
+
+RUN python -m pip install --no-cache-dir auditwheel
+
+
+
+# ─────────────────────────────────────────────
+# Wheel build entrypoint
+# ─────────────────────────────────────────────
+WORKDIR /workspace
+
+ENTRYPOINT ["/bin/bash", "-c", "\
+  set -e && \
+  rm -rf build dist && \
+  mkdir -p wheelhouse/cpu && \
+  cp pyproject.cpu.toml pyproject.toml && \
+  CMAKE_ARGS='-DHEOM_ENABLE_GPU=OFF' pip wheel . -w dist && \
+  auditwheel repair dist/heom_2dvs_cpu-*.whl -w wheelhouse/cpu && \
+  echo '=== CPU WHEEL BUILT ===' && \
+  ls -lh wheelhouse/cpu \
+"]

@@ -1,0 +1,36 @@
+[build-system]
+requires = [
+  "scikit-build-core",
+  "pybind11",
+]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "HEOM_2DVS_GPU"
+version = "0.1.1"
+description = "HEOM 2D Vibrational Spectroscopy (GPU / CUDA version)"
+requires-python = ">=3.10"
+
+dependencies = [
+  "numpy>=1.23",
+  "scipy",
+  "h5py",
+  "matplotlib",
+  "nvidia-cuda-runtime-cu12==12.6.77",
+  "nvidia-cublas-cu12==12.6.4.1",
+  "nvidia-cusparse-cu12==12.5.4.2",
+  "nvidia-nvjitlink-cu12==12.6.85"
+]
+
+[project.optional-dependencies]
+cuda = [
+  "nvidia-cuda-runtime-cu12>=12.6.77,<13",
+  "nvidia-cublas-cu12>=12.6.4.1,<13",
+  "nvidia-cusparse-cu12>=12.5.4.2,<13",
+  "nvidia-nvjitlink-cu12>=12.6.85,<13",
+  "nvidia-cuda-nvrtc-cu12"
+]
+
+[tool.scikit-build]
+wheel.packages = ["src/HEOM_2DVS"]
+cmake.verbose = true

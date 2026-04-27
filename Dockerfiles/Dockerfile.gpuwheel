@@ -1,0 +1,145 @@
+# ─────────────────────────────────────────────
+# GPU wheel build image
+# Base: development container (CUDA enabled)
+# ─────────────────────────────────────────────
+FROM almalinux:8
+
+
+RUN yum -y update && \
+    yum -y install epel-release && \
+    yum -y groupinstall "Development Tools" && \
+    yum -y install \
+        make cmake autoconf automake libtool \
+        openssl-devel libffi-devel zlib-devel xz-devel tk-devel \
+        wget bzip2 unzip tar \
+        git dos2unix \
+        && yum clean all
+
+RUN dnf -y install gcc-toolset-13 libgomp libomp-devel
+
+ENV GCC_ROOT=/opt/rh/gcc-toolset-13/root
+ENV PATH=${GCC_ROOT}/usr/bin:${PATH}
+ENV LD_LIBRARY_PATH=${GCC_ROOT}/usr/lib64:${LD_LIBRARY_PATH}
+
+RUN ln -sf ${GCC_ROOT}/usr/bin/gcc /usr/bin/gcc && \
+    ln -sf ${GCC_ROOT}/usr/bin/g++ /usr/bin/g++
+
+# ─────────────────────────────────────────────
+# CUDA 12.6
+# ─────────────────────────────────────────────
+RUN rpm --import https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/7fa2af80.pub && \
+    curl -o /etc/yum.repos.d/cuda-rhel8.repo \
+      https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo && \
+    yum -y install cuda-toolkit-12-6 && \
+    yum clean all && \
+    rm -rf /var/cache/yum
+
+ENV PATH="/usr/local/cuda/bin:${PATH}"
+ENV LD_LIBRARY_PATH="/usr/local/cuda/lib64:/usr/local/lib64:/usr/local/lib"
+
+# ─────────────────────────────────────────────
+# Python 3.12 (source build)
+# ─────────────────────────────────────────────
+WORKDIR /opt
+RUN wget https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tgz && \
+    tar xzf Python-3.12.0.tgz && \
+    cd Python-3.12.0 && \
+    ./configure --enable-optimizations && \
+    make -j$(nproc) && \
+    make altinstall && \
+    cd /opt && rm -rf Python-3.12.0*
+
+RUN ln -sf /usr/local/bin/python3.12 /usr/bin/python && \
+    ln -sf /usr/local/bin/python3.12 /usr/bin/python3 && \
+    ln -sf /usr/local/bin/pip3.12 /usr/bin/pip && \
+    ln -sf /usr/local/bin/pip3.12 /usr/bin/pip3
+
+RUN pip install --upgrade pip setuptools wheel && \
+    pip install numpy scipy jupyter matplotlib h5py
+
+# ─────────────────────────────────────────────
+# thirdparty 展開
+# ─────────────────────────────────────────────
+COPY thirdparty/ /opt/thirdparty/
+
+RUN for f in /opt/thirdparty/*; do \
+      case "$f" in \
+        *.zip) unzip "$f" -d /opt/ ;; \
+        *.tar.gz) tar -xzf "$f" -C /opt/ ;; \
+      esac; \
+    done
+
+# ─────────────────────────────────────────────
+# HDF5
+# ─────────────────────────────────────────────
+WORKDIR /opt/hdf5-1.14.6
+
+RUN find . -type f -exec dos2unix {} + && \
+    ./configure --prefix=/usr/local \
+      --enable-cxx \
+      --enable-shared \
+      --with-pthread \
+      --disable-dependency-tracking && \
+    make -j$(nproc) && \
+    make install
+
+RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/hdf5.conf && ldconfig
+
+# ─────────────────────────────────────────────
+# Eigen
+# ─────────────────────────────────────────────
+WORKDIR /opt
+RUN git clone --branch 3.4.0 https://gitlab.com/libeigen/eigen.git && \
+    mkdir -p eigen/build && \
+    cd eigen/build && \
+    cmake -DCMAKE_INSTALL_PREFIX=/usr/local .. && \
+    make install && \
+    rm -rf /opt/eigen
+
+# ─────────────────────────────────────────────
+# pybind11
+# ─────────────────────────────────────────────
+RUN git clone https://github.com/pybind/pybind11.git /opt/pybind11 && \
+    cmake -S /opt/pybind11 -B /opt/pybind11/build \
+      -DCMAKE_INSTALL_PREFIX=/usr/local && \
+    cmake --build /opt/pybind11/build --target install && \
+    rm -rf /opt/pybind11
+
+ENV OPENBLAS_NUM_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig"
+
+# =================================================
+# === GPU wheel build
+# =================================================
+
+# patchelf 
+RUN python -m pip install --no-cache-dir "patchelf>=0.14" && \
+    which patchelf && \
+    patchelf --version
+
+RUN python -m pip install --no-cache-dir auditwheel
+
+
+# ─────────────────────────────────────────────
+# Default workdir
+# ─────────────────────────────────────────────
+WORKDIR /workspace
+CMD ["bash"]
+
+ENTRYPOINT ["/bin/bash", "-c", "\
+  set -e && \
+  rm -rf build dist && \
+  mkdir -p wheelhouse/gpu && \
+  cp pyproject.gpu.toml pyproject.toml && \
+  CMAKE_ARGS='-DHEOM_ENABLE_GPU=ON' pip wheel . -w dist && \
+  auditwheel repair \
+    --exclude libcudart.so.12 \
+    --exclude libcublas.so.12 \
+    --exclude libcublasLt.so.12 \
+    --exclude libcusparse.so.12 \
+    --exclude libnvJitLink.so.12 \
+    dist/heom_2dvs_gpu-*.whl -w wheelhouse/gpu && \
+  echo '=== GPU WHEEL BUILT ===' && \
+  ls -lh wheelhouse/gpu \
+"]

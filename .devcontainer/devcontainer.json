@@ -1,0 +1,25 @@
+{
+  "name": "AlmaLinux 8 with HEOMDense",
+  "build": {
+    "dockerfile": "../Dockerfiles/Dockerfile.dev",
+    "context": ".."
+  },
+  "remoteUser": "root",
+  "runArgs": ["--gpus=all"],
+  "workspaceFolder": "/workspace",
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/workspace,type=bind"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "ms-vscode.cpptools"
+      ]
+    }
+  },
+  "settings": {
+    "terminal.integrated.defaultProfile.linux": "bash"
+  }
+}

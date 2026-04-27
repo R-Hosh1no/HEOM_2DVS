@@ -1,0 +1,12 @@
+# =================================================
+# CPU wheel test container (Alpine + venv) !Failtest()
+# =================================================
+FROM python:3.12-alpine
+
+WORKDIR /workspace
+
+RUN apk add --no-cache \
+    build-base \
+    bash
+
+CMD ["bash"]

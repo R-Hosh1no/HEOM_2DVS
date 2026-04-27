@@ -1,0 +1,23 @@
+[build-system]
+requires = [
+  "scikit-build-core",
+  "pybind11",
+]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "HEOM_2DVS_CPU"
+version = "0.1.1"
+description = "HEOM 2D Vibrational Spectroscopy (CPU version)"
+requires-python = ">=3.10"
+
+dependencies = [
+  "numpy>=1.23",
+  "scipy",
+  "h5py",
+  "matplotlib",
+]
+
+[tool.scikit-build]
+wheel.packages = ["src/HEOM_2DVS"]
+cmake.verbose = true

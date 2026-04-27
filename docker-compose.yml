@@ -1,0 +1,223 @@
+version: "3.9"
+
+services:
+
+  # =============================
+  # CPU FULL BUILD
+  # =============================
+  cpu-build:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.cpuwheel
+    image: heom-cpu-wheel
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+
+  alma8-cpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.alma8cputest
+    image: heom-alma8-cpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_alma8_cpu_wheel.sh
+
+  alma8-cpu-test-conda:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.alma8cputest-conda
+    image: heom-alma8-cpu-test-conda
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_alma8_cpu_wheel_conda.sh
+
+  debian-cpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.debiancputest
+    image: heom-debian-cpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_debian_cpu_wheel.sh
+
+
+  debian-cpu-test-conda:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.debiancputest-conda
+    image: heom-debian-cpu-test-conda
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_debian_cpu_wheel_conda.sh
+
+  ubuntu24-cpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.ubuntu24cputest
+    image: heom-ubuntu24-cpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_ubuntu24_cpu_wheel.sh
+
+
+  ubuntu24-cpu-test-conda:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.ubuntu24cputest-conda
+    image: heom-ubuntu24-cpu-test-conda
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_ubuntu24_cpu_wheel_conda.sh
+
+  alpine-cpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.alpinecputest
+    image: heom-alpine-cpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - cpu-build
+    command: bash testscripts/test_alpine_cpu_wheel.sh
+
+
+  # =============================
+  # GPU FULL BUILD
+  # =============================
+  gpu-build:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.gpuwheel
+    image: heom-gpu-wheel
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+  alma8-gpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.alma8gputest
+    image: heom-alma8-gpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - gpu-build
+    command: bash testscripts/test_alma8_gpu_wheel.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+  alma8-gpu-test-conda:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.alma8gputest-conda
+    image: heom-alma8-gpu-test-conda
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - gpu-build
+    command: bash testscripts/test_alma8_gpu_wheel_conda.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+  debian-gpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.debiangputest
+    image: heom-debian-gpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - gpu-build
+    command: bash testscripts/test_debian_gpu_wheel.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+
+  debian-gpu-test-conda:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.debiangputest-conda
+    image: heom-debian-gpu-test-conda
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - gpu-build
+    command: bash testscripts/test_debian_gpu_wheel_conda.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+  ubuntu24-gpu-test:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.ubuntu24gputest
+    image: heom-ubuntu24-gpu-test
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - gpu-build
+    command: bash testscripts/test_ubuntu24_gpu_wheel.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+
+  ubuntu24-gpu-test-conda:
+    build:
+      context: .
+      dockerfile: Dockerfiles/Dockerfile.ubuntu24gputest-conda
+    image: heom-ubuntu24-gpu-test-conda
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    depends_on:
+      - gpu-build
+    command: bash testscripts/test_ubuntu24_gpu_wheel_conda.sh
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
